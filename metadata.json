@@ -1,0 +1,6 @@
+{
+  "name": "OmniBrowser",
+  "description": "Tablet-first Android browser with customizable browser modes, split-screen multitasking, vertical tab management, local Room bookmarks and history, privacy controls, download manager, and an optional AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

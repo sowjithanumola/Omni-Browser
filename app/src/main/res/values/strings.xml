@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">OmniBrowser</string>
+    <string name="action_new_tab">New tab</string>
+    <string name="action_new_private_tab">New private tab</string>
+    <string name="action_back">Back</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_home">Home</string>
+    <string name="action_bookmark">Bookmark page</string>
+    <string name="action_split_screen">Split screen</string>
+    <string name="action_floating_window">Floating window</string>
+    <string name="action_pip">Picture in picture</string>
+    <string name="action_ai_assistant">AI assistant</string>
+    <string name="action_sidebar">Toggle tab sidebar</string>
+    <string name="action_search_tabs">Search tabs</string>
+    <string name="action_close_tab">Close tab</string>
+    <string name="action_pin_tab">Pin tab</string>
+    <string name="action_duplicate_tab">Duplicate tab</string>
+    <string name="action_open_split">Open in split panel</string>
+    <string name="action_clear_data">Clear browsing data</string>
+    <string name="omnibox_placeholder">Search or enter website address</string>
+    <string name="engine_notice">Powered by Android System WebView (Chromium)</string>
+    <string name="private_session_badge">Private session: history is not saved</string>
+    <string name="error_no_url">Enter a valid URL or search query.</string>
+    <string name="ai_panel_title">Assistant</string>
+    <string name="ai_panel_subtitle">Optional Gemini via Firebase AI Logic</string>
+</resources>
