@@ -43,19 +43,13 @@ Feature availability and behavior may depend on the selected browser mode, Andro
 
 ## Application Screenshots
 
-The gallery below uses repository-relative image paths. Add the five supplied images to `docs/screenshots/` with the exact filenames shown so GitHub can render them.
+| Start Page & Search | Split Screen Browsing |
+| :---: | :---: |
+| ![Omni Browser Start Page](screenshots/home.jpg) | ![Omni Browser Split Screen](screenshots/split-screen.jpg) |
 
-| Start page & shortcuts | Split-screen browsing |
-|:---:|:---:|
-| ![Omni Browser start page](docs/screenshots/home.jpg) | ![Omni Browser split-screen view](docs/screenshots/split-screen.jpg) |
-
-| Search engine selector | Recent activity |
-|:---:|:---:|
-| ![Search engine selector](docs/screenshots/search-engines.jpg) | ![Recent activity and recently closed tabs](docs/screenshots/activity.jpg) |
-
-| Android launcher icon |
-|:---:|
-| ![Omni Browser app icon on Android launcher](docs/screenshots/app-icon.jpg) |
+| Search Engine Selector | Recent & Recently Closed | App Icon |
+| :---: | :---: | :---: |
+| ![Search Engine Selector](screenshots/different%20search%20engines.jpeg) | ![Recent Activity](screenshots/activity.jpg) | ![Omni Browser App Icon](screenshots/app-icon.jpg) |
 
 ## Installation
 
