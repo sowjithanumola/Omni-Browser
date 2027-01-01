@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DesktopWindows
@@ -94,8 +93,6 @@ fun EdgeToolbar(
     floatingWindowEnabled: Boolean,
     bookmarksFlyoutOpen: Boolean,
     downloadsFlyoutOpen: Boolean,
-    aiAssistantEnabled: Boolean,
-    aiPanelVisible: Boolean,
     desktopUserAgent: Boolean,
     useVerticalTabs: Boolean,
     addressFocusTrigger: Int,
@@ -110,7 +107,6 @@ fun EdgeToolbar(
     onToggleSplit: () -> Unit,
     onToggleFloating: () -> Unit,
     onEnterPip: () -> Unit,
-    onToggleAiPanel: () -> Unit,
     onToggleFindInPage: () -> Unit,
     onToggleDesktopUa: () -> Unit,
     onToggleVerticalTabs: () -> Unit,
@@ -121,7 +117,7 @@ fun EdgeToolbar(
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     var omniboxFocused by remember { mutableStateOf(false) }
-    var urlText by remember(focusedTab?.id, focusedTab?.url) {
+    var urlText by remember(focusedTab?.id, focusedTab?.url, omniboxFocused) {
         mutableStateOf(if (focusedTab == null || focusedTab.isHome) "" else focusedTab.url)
     }
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -370,20 +366,6 @@ fun EdgeToolbar(
                                     .background(edge.accent)
                             )
                         }
-                    }
-                }
-
-                if (aiAssistantEnabled) {
-                    IconButton(
-                        onClick = onToggleAiPanel,
-                        modifier = Modifier.testTag("toggle_ai_panel_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = "Assistant",
-                            tint = if (aiPanelVisible) edge.accent else edge.textSecondary,
-                            modifier = Modifier.size(19.dp)
-                        )
                     }
                 }
 

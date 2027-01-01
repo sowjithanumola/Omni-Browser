@@ -39,6 +39,7 @@ fun WebViewPane(
     preferences: BrowserPreferences,
     engineController: WebViewEngineController,
     buildConfig: (TabItem) -> TabEngineConfig,
+    protectedTabIds: Set<String> = emptySet(),
     onRetry: () -> Unit,
     onGoHome: () -> Unit,
     modifier: Modifier = Modifier
@@ -57,7 +58,8 @@ fun WebViewPane(
                         tabId = tab.id,
                         initialUrl = tab.url,
                         config = buildConfig(tab),
-                        maxActiveWebViews = preferences.maxActiveWebViews
+                        maxActiveWebViews = preferences.maxActiveWebViews,
+                        protectedTabIds = protectedTabIds
                     )
                     (webView.parent as? ViewGroup)?.removeView(webView)
                     webView.layoutParams = ViewGroup.LayoutParams(

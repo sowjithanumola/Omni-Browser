@@ -35,8 +35,7 @@ data class BrowserPreferences(
     val httpsOnlyEnabled: Boolean = false,
     val javaScriptEnabled: Boolean = true,
     val desktopUserAgent: Boolean = true,
-    val maxActiveWebViews: Int = 5,
-    val aiAssistantEnabled: Boolean = true
+    val maxActiveWebViews: Int = 5
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -52,7 +51,6 @@ class PreferencesRepository(private val context: Context) {
         val JS_ENABLED = booleanPreferencesKey("js_enabled")
         val DESKTOP_UA = booleanPreferencesKey("desktop_ua")
         val MAX_ACTIVE_WEBVIEWS = intPreferencesKey("max_active_webviews")
-        val AI_ENABLED = booleanPreferencesKey("ai_enabled")
     }
 
     val preferences: Flow<BrowserPreferences> = context.omniDataStore.data.map { prefs ->
@@ -68,8 +66,7 @@ class PreferencesRepository(private val context: Context) {
             httpsOnlyEnabled = prefs[Keys.HTTPS_ONLY] ?: mode.httpsOnlyDefault,
             javaScriptEnabled = prefs[Keys.JS_ENABLED] ?: true,
             desktopUserAgent = prefs[Keys.DESKTOP_UA] ?: true,
-            maxActiveWebViews = (prefs[Keys.MAX_ACTIVE_WEBVIEWS] ?: 5).coerceIn(2, 10),
-            aiAssistantEnabled = prefs[Keys.AI_ENABLED] ?: true
+            maxActiveWebViews = (prefs[Keys.MAX_ACTIVE_WEBVIEWS] ?: 5).coerceIn(2, 10)
         )
     }
 
@@ -121,9 +118,5 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setMaxActiveWebViews(limit: Int) {
         context.omniDataStore.edit { it[Keys.MAX_ACTIVE_WEBVIEWS] = limit.coerceIn(2, 10) }
-    }
-
-    suspend fun setAiAssistantEnabled(enabled: Boolean) {
-        context.omniDataStore.edit { it[Keys.AI_ENABLED] = enabled }
     }
 }

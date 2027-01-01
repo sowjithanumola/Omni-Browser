@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
 import android.webkit.CookieManager
@@ -21,8 +23,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.data.SearchEngine
 import java.io.ByteArrayInputStream
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class WebViewCallbacks(
     val onPageStarted: (tabId: String, url: String) -> Unit,
@@ -50,7 +55,7 @@ data class TabEngineConfig(
 
 /**
  * Manages real Android WebView instances across tabs with pooling, background suspension,
- * privacy controls, tracker blocking, download interception, and JS text extraction.
+ * thread-safe tracker blocking, cookie/privacy controls, and download interception.
  */
 class WebViewEngineController(
     private val context: Context,
@@ -58,6 +63,7 @@ class WebViewEngineController(
 ) : BrowserEngineActions {
 
     private val webViews = LinkedHashMap<String, WebView>(8, 0.75f, true)
+    private val tabConfigs = ConcurrentHashMap<String, TabEngineConfig>()
     private val suspendedTabs = mutableSetOf<String>()
 
     private val desktopUa =
@@ -67,21 +73,22 @@ class WebViewEngineController(
         tabId: String,
         initialUrl: String?,
         config: TabEngineConfig,
-        maxActiveWebViews: Int
+        maxActiveWebViews: Int,
+        protectedTabIds: Set<String> = emptySet()
     ): WebView {
         val existing = webViews[tabId]
         if (existing != null) {
-            applyConfig(existing, config)
+            applyConfig(tabId, existing, config)
             if (suspendedTabs.remove(tabId)) {
                 existing.onResume()
             }
-            if (!initialUrl.isNullOrBlank() && existing.url.isNullOrBlank()) {
+            if (!initialUrl.isNullOrBlank() && !initialUrl.startsWith("omni://") && existing.url.isNullOrBlank()) {
                 existing.loadUrl(initialUrl)
             }
             return existing
         }
 
-        evictIfNeeded(maxActiveWebViews)
+        evictIfNeeded(maxActiveWebViews, protectedTabIds + tabId)
 
         val webView = createConfiguredWebView(tabId, config)
         webViews[tabId] = webView
@@ -128,23 +135,24 @@ class WebViewEngineController(
         }
     }
 
-    fun evictIfNeeded(maxActiveWebViews: Int) {
+    fun evictIfNeeded(maxActiveWebViews: Int, protectedTabIds: Set<String> = emptySet()) {
         while (webViews.size >= maxActiveWebViews && webViews.isNotEmpty()) {
-            val oldestKey = webViews.entries.first().key
-            destroyTab(oldestKey, clearPrivateState = false)
-            suspendedTabs.add(oldestKey)
+            val candidate = webViews.entries.firstOrNull { it.key !in protectedTabIds }?.key ?: break
+            destroyTab(candidate, clearPrivateState = tabConfigs[candidate]?.isPrivate == true)
+            suspendedTabs.add(candidate)
         }
     }
 
     fun updateAllConfigs(configProvider: (tabId: String) -> TabEngineConfig?) {
         webViews.forEach { (id, view) ->
             val cfg = configProvider(id) ?: return@forEach
-            applyConfig(view, cfg)
+            applyConfig(id, view, cfg)
         }
     }
 
     fun destroyTab(tabId: String, clearPrivateState: Boolean) {
         val view = webViews.remove(tabId)
+        tabConfigs.remove(tabId)
         suspendedTabs.remove(tabId)
         if (view != null) {
             view.stopLoading()
@@ -157,6 +165,7 @@ class WebViewEngineController(
             view.removeAllViews()
             view.destroy()
         }
+        syncGlobalCookiePolicy()
     }
 
     fun destroyAll() {
@@ -217,50 +226,14 @@ class WebViewEngineController(
         webViews[tabId]?.findNext(forward)
     }
 
-    override fun extractPageText(
-        tabId: String,
-        onResult: (title: String, url: String, text: String, selection: String) -> Unit
-    ) {
-        val view = webViews[tabId]
-        if (view == null) {
-            onResult("", "", "", "")
-            return
-        }
-        val title = view.title.orEmpty()
-        val url = view.url.orEmpty()
-        val script = """
-            (function() {
-              var sel = (window.getSelection ? window.getSelection().toString() : '') || '';
-              var body = document.body ? (document.body.innerText || '') : '';
-              var trimmed = body.replace(/\s+/g, ' ').trim().slice(0, 12000);
-              return JSON.stringify({selection: sel.slice(0, 4000), text: trimmed});
-            })();
-        """.trimIndent()
-        view.evaluateJavascript(script) { raw ->
-            try {
-                if (raw.isNullOrBlank() || raw == "null") {
-                    onResult(title, url, "", "")
-                } else {
-                    val unquoted = org.json.JSONTokener(raw).nextValue() as? String ?: "{}"
-                    val obj = org.json.JSONObject(unquoted)
-                    onResult(title, url, obj.optString("text"), obj.optString("selection"))
-                }
-            } catch (_: Exception) {
-                onResult(title, url, "", "")
-            }
-        }
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
     private fun createConfiguredWebView(tabId: String, initialConfig: TabEngineConfig): WebView {
-        var latestConfig = initialConfig
         val webView = WebView(context).apply {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
-            tag = initialConfig
         }
-        applyConfig(webView, initialConfig)
+        applyConfig(tabId, webView, initialConfig)
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
             callbacks.onDownloadRequested(tabId, url, userAgent, contentDisposition, mimeType, contentLength)
@@ -271,7 +244,8 @@ class WebViewEngineController(
                 view: WebView?,
                 request: WebResourceRequest?
             ): WebResourceResponse? {
-                val cfg = (view?.tag as? TabEngineConfig) ?: latestConfig
+                // Read config from ConcurrentHashMap instead of view.tag to stay thread-safe.
+                val cfg = tabConfigs[tabId] ?: initialConfig
                 if (cfg.trackingProtection && request != null && !request.isForMainFrame) {
                     if (TrackerBlocklist.isTrackerUrl(request.url?.toString())) {
                         callbacks.onTrackerBlocked(tabId)
@@ -286,15 +260,16 @@ class WebViewEngineController(
                 request: WebResourceRequest?
             ): Boolean {
                 val targetUri = request?.url ?: return false
-                val scheme = targetUri.scheme?.lowercase() ?: return false
-                val cfg = (view?.tag as? TabEngineConfig) ?: latestConfig
+                val scheme = targetUri.scheme?.lowercase(Locale.ROOT) ?: return false
+                val cfg = tabConfigs[tabId] ?: initialConfig
                 if (scheme == "http" && cfg.httpsOnly) {
                     val upgraded = targetUri.buildUpon().scheme("https").build().toString()
                     callbacks.onHttpsBlocked(tabId, upgraded)
                     view?.loadUrl(upgraded)
                     return true
                 }
-                return scheme != "http" && scheme != "https" && scheme != "about" && scheme != "data"
+                // Block non-web schemes (javascript:, file:, intent:, data:) at top level.
+                return scheme != "http" && scheme != "https" && scheme != "about"
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -330,7 +305,7 @@ class WebViewEngineController(
                 handler: SslErrorHandler?,
                 error: SslError?
             ) {
-                val host = error?.url?.let { runCatching { Uri.parse(it).host }.getOrNull() } ?: "this site"
+                val host = error?.url?.let { runCatching { URI(it).host }.getOrNull() } ?: "this site"
                 callbacks.onSslErrorPrompt(
                     tabId,
                     host,
@@ -367,6 +342,17 @@ class WebViewEngineController(
                 val targetUrl = hitResult?.extra
                 if (!targetUrl.isNullOrBlank()) {
                     callbacks.onOpenNewTabRequest(targetUrl)
+                    return false
+                }
+                if (view != null && isUserGesture) {
+                    val hrefMsg = Handler(Looper.getMainLooper()) { msg ->
+                        val url = msg.data?.getString("url")
+                        if (!url.isNullOrBlank()) {
+                            callbacks.onOpenNewTabRequest(url)
+                        }
+                        true
+                    }.obtainMessage()
+                    view.requestFocusNodeHref(hrefMsg)
                 }
                 return false
             }
@@ -408,8 +394,8 @@ class WebViewEngineController(
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun applyConfig(webView: WebView, config: TabEngineConfig) {
-        webView.tag = config
+    private fun applyConfig(tabId: String, webView: WebView, config: TabEngineConfig) {
+        tabConfigs[tabId] = config
         webView.settings.apply {
             javaScriptEnabled = config.javaScriptEnabled
             domStorageEnabled = !config.isPrivate
@@ -439,11 +425,18 @@ class WebViewEngineController(
             }
         }
         val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(!config.isPrivate)
         cookieManager.setAcceptThirdPartyCookies(
             webView,
             !config.isPrivate && !config.blockThirdPartyCookies
         )
+        syncGlobalCookiePolicy()
+    }
+
+    private fun syncGlobalCookiePolicy() {
+        // CookieManager.setAcceptCookie is process-wide; only disable when every open WebView is private.
+        val hasRegularWebView = tabConfigs.values.any { !it.isPrivate }
+        val allowCookies = hasRegularWebView || tabConfigs.isEmpty()
+        CookieManager.getInstance().setAcceptCookie(allowCookies)
     }
 
     companion object {
@@ -468,10 +461,19 @@ class WebViewEngineController(
             }
         }
 
+        fun upgradeHttpToHttps(url: String): String {
+            return if (url.startsWith("http://", ignoreCase = true)) {
+                "https://" + url.substring(7)
+            } else {
+                url
+            }
+        }
+
         fun extractDisplayHost(url: String): String {
-            if (url.isBlank() || url == "omni://home") return "Start Page"
+            if (url.isBlank() || url == "omni://home") return "New tab"
             return try {
-                Uri.parse(url).host?.removePrefix("www.") ?: url
+                val uri = URI(url)
+                uri.host?.removePrefix("www.") ?: url
             } catch (_: Exception) {
                 url
             }

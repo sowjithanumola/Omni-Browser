@@ -75,13 +75,3 @@ data class SavedCredentialEntity(
     val ivBase64: String,
     val updatedAt: Long = System.currentTimeMillis()
 )
-
-@Entity(tableName = "research_notes")
-data class ResearchNoteEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val title: String,
-    val sourceUrl: String,
-    val content: String,
-    val category: String = "Summary",
-    val createdAt: Long = System.currentTimeMillis()
-)

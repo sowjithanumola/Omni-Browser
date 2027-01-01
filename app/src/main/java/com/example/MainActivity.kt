@@ -13,7 +13,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModelProvider
-import com.example.ai.configureAppCheck
 import com.example.di.AppContainer
 import com.example.ui.MainBrowserScreen
 import com.example.viewmodel.BrowserViewModel
@@ -28,17 +27,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Step 1: Configure Firebase App Check with launch intent before any UI or Firebase calls.
-        configureAppCheck(this, intent)
-
         enableEdgeToEdge()
 
         val container = AppContainer(applicationContext)
         val factory = BrowserViewModelFactory(
             application = application,
             repository = container.browserRepository,
-            prefsRepository = container.preferencesRepository,
-            aiRepository = container.aiAssistantRepository
+            prefsRepository = container.preferencesRepository
         )
         viewModel = ViewModelProvider(this, factory)[BrowserViewModel::class.java]
 

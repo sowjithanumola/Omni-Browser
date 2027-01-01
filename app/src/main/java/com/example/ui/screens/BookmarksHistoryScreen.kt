@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -122,7 +122,7 @@ fun BookmarksScreen(
             } else {
                 Surface(shape = RoundedCornerShape(10.dp), color = edge.toolbar, modifier = Modifier.fillMaxWidth()) {
                     LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
-                        items(filtered, key = { it.id }) { bm ->
+                        itemsIndexed(filtered, key = { _, it -> it.id }) { index, bm ->
                             val host = WebViewEngineController.extractDisplayHost(bm.url)
                             Row(
                                 modifier = Modifier
@@ -144,7 +144,9 @@ fun BookmarksScreen(
                                     Icon(Icons.Outlined.DeleteOutline, "Remove", tint = edge.textTertiary, modifier = Modifier.size(18.dp))
                                 }
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = edge.divider, modifier = Modifier.padding(start = 48.dp))
+                            if (index < filtered.lastIndex) {
+                                HorizontalDivider(thickness = 0.5.dp, color = edge.divider, modifier = Modifier.padding(start = 48.dp))
+                            }
                         }
                     }
                 }

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -100,7 +100,7 @@ fun DownloadsScreen(
             } else {
                 Surface(shape = RoundedCornerShape(10.dp), color = edge.toolbar, modifier = Modifier.fillMaxWidth()) {
                     LazyColumn(contentPadding = PaddingValues(vertical = 4.dp)) {
-                        items(downloads, key = { it.id }) { item ->
+                        itemsIndexed(downloads, key = { _, it -> it.id }) { index, item ->
                             val status = runCatching { DownloadStatus.valueOf(item.status) }
                                 .getOrDefault(DownloadStatus.QUEUED)
                             val category = DownloadHelper.fileCategoryLabel(item.mimeType, item.fileName)
@@ -159,7 +159,9 @@ fun DownloadsScreen(
                                     }
                                 }
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = edge.divider, modifier = Modifier.padding(start = 50.dp))
+                            if (index < downloads.lastIndex) {
+                                HorizontalDivider(thickness = 0.5.dp, color = edge.divider, modifier = Modifier.padding(start = 50.dp))
+                            }
                         }
                     }
                 }
@@ -185,8 +187,8 @@ fun DownloadsScreen(
             },
             confirmButton = {
                 Button(
-                    onClick = { onStartDownload(url); showNewDownloadDialog = false },
-                    enabled = url.startsWith("http://") || url.startsWith("https://"),
+                    onClick = { onStartDownload(url.trim()); showNewDownloadDialog = false },
+                    enabled = DownloadHelper.isHttpOrHttpsUrl(url),
                     shape = RoundedCornerShape(8.dp)
                 ) { Text("Download") }
             },

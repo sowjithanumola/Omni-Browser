@@ -61,7 +61,6 @@ import com.example.data.ClosedTabEntity
 import com.example.data.DownloadStatus
 import com.example.data.HistoryEntity
 import com.example.data.ShortcutEntity
-import com.example.ui.components.AiAssistantPanel
 import com.example.ui.components.BrowserSecurityDialogs
 import com.example.ui.components.DownloadsFlyoutPanel
 import com.example.ui.components.EdgeTabStrip
@@ -102,8 +101,6 @@ fun MainBrowserScreen(
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val closedTabs by viewModel.closedTabs.collectAsStateWithLifecycle()
     val credentials by viewModel.credentials.collectAsStateWithLifecycle()
-    val researchNotes by viewModel.researchNotes.collectAsStateWithLifecycle()
-    val aiState by viewModel.aiState.collectAsStateWithLifecycle()
 
     val focusedTab = uiState.focusedTab
     val snackbarHostState = remember { SnackbarHostState() }
@@ -188,9 +185,14 @@ fun MainBrowserScreen(
             ) {
                 val isWideLayout = maxWidth >= 840.dp
                 val isTabletSidebarDocked = maxWidth >= 900.dp
-                val isAiDocked = maxWidth >= 1040.dp
                 val showDockedVerticalTabs = isTabletSidebarDocked && prefs.useVerticalTabs && uiState.destination == DrawerDestination.BROWSER
                 val showHorizontalTabStrip = !showDockedVerticalTabs && uiState.destination == DrawerDestination.BROWSER
+
+                BackHandler(
+                    enabled = !isTabletSidebarDocked && uiState.sidebarVisible && uiState.destination == DrawerDestination.BROWSER
+                ) {
+                    viewModel.toggleSidebar()
+                }
 
                 Row(modifier = Modifier.fillMaxSize()) {
                     // Docked Edge-style vertical tab pane on wide tablets when enabled
@@ -277,8 +279,6 @@ fun MainBrowserScreen(
                                     floatingWindowEnabled = uiState.floatingState.enabled,
                                     bookmarksFlyoutOpen = uiState.bookmarksFlyoutVisible,
                                     downloadsFlyoutOpen = uiState.downloadsFlyoutVisible,
-                                    aiAssistantEnabled = prefs.aiAssistantEnabled,
-                                    aiPanelVisible = uiState.aiPanelVisible,
                                     desktopUserAgent = prefs.desktopUserAgent,
                                     useVerticalTabs = prefs.useVerticalTabs,
                                     addressFocusTrigger = addressFocusTrigger,
@@ -300,7 +300,6 @@ fun MainBrowserScreen(
                                     onToggleSplit = viewModel::toggleSplitScreen,
                                     onToggleFloating = viewModel::toggleFloatingWindow,
                                     onEnterPip = onEnterPip,
-                                    onToggleAiPanel = viewModel::toggleAiPanel,
                                     onToggleFindInPage = viewModel::toggleFindInPage,
                                     onToggleDesktopUa = { viewModel.setDesktopUserAgent(!prefs.desktopUserAgent) },
                                     onToggleVerticalTabs = viewModel::toggleSidebar,
@@ -349,6 +348,7 @@ fun MainBrowserScreen(
                                                 recentHistory = recentHistory,
                                                 closedTabs = closedTabs,
                                                 faviconsByHost = uiState.faviconsByHost,
+                                                protectedTabIds = viewModel.protectedTabIds(uiState),
                                                 onNavigate = { viewModel.loadUrlInPanel(slot, it) }
                                             )
                                         }
@@ -363,6 +363,7 @@ fun MainBrowserScreen(
                                             recentHistory = recentHistory,
                                             closedTabs = closedTabs,
                                             faviconsByHost = uiState.faviconsByHost,
+                                            protectedTabIds = viewModel.protectedTabIds(uiState),
                                             onNavigate = { viewModel.loadUrlInTab(focusedTab.id, it) }
                                         )
                                     }
@@ -426,8 +427,7 @@ fun MainBrowserScreen(
                                             clearCookies = false,
                                             clearCache = false,
                                             clearFormData = false,
-                                            clearClosedTabs = false,
-                                            clearNotes = false
+                                            clearClosedTabs = false
                                         )
                                     },
                                     onBack = { viewModel.navigateTo(DrawerDestination.BROWSER) }
@@ -470,31 +470,7 @@ fun MainBrowserScreen(
                                     onToggleVerticalTabs = viewModel::setUseVerticalTabs,
                                     onToggleDesktopUa = viewModel::setDesktopUserAgent,
                                     onChangeMaxActiveWebViews = viewModel::setMaxActiveWebViews,
-                                    onToggleAiAssistant = viewModel::setAiAssistantEnabled,
                                     onBack = { viewModel.navigateTo(DrawerDestination.BROWSER) }
-                                )
-                            }
-                        }
-                    }
-
-                    // Docked AI Assistant side panel on wide tablets
-                    if (isAiDocked && prefs.aiAssistantEnabled) {
-                        AnimatedVisibility(
-                            visible = uiState.aiPanelVisible,
-                            enter = slideInHorizontally { it } + fadeIn(),
-                            exit = slideOutHorizontally { it } + fadeOut()
-                        ) {
-                            Row(modifier = Modifier.fillMaxHeight()) {
-                                VerticalDivider(thickness = 1.dp, color = edge.divider)
-                                AiAssistantPanel(
-                                    focusedTab = focusedTab,
-                                    aiState = aiState,
-                                    researchNotes = researchNotes,
-                                    onRunTask = viewModel::runAiTask,
-                                    onSaveNote = viewModel::saveAiResultAsNote,
-                                    onDeleteNote = viewModel::deleteResearchNote,
-                                    onClearOutput = viewModel::clearAiOutput,
-                                    onClose = viewModel::toggleAiPanel
                                 )
                             }
                         }
@@ -594,30 +570,6 @@ fun MainBrowserScreen(
                     }
                 }
 
-                // Overlay AI panel on portrait/narrow screens
-                if (!isAiDocked && prefs.aiAssistantEnabled && uiState.aiPanelVisible) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.28f))
-                            .clickable(
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() }
-                            ) { viewModel.toggleAiPanel() }
-                    )
-                    AiAssistantPanel(
-                        focusedTab = focusedTab,
-                        aiState = aiState,
-                        researchNotes = researchNotes,
-                        onRunTask = viewModel::runAiTask,
-                        onSaveNote = viewModel::saveAiResultAsNote,
-                        onDeleteNote = viewModel::deleteResearchNote,
-                        onClearOutput = viewModel::clearAiOutput,
-                        onClose = viewModel::toggleAiPanel,
-                        modifier = Modifier.align(Alignment.CenterEnd)
-                    )
-                }
-
                 // Draggable floating browser window overlay
                 val floatTab = uiState.floatingTab
                 if (uiState.floatingState.enabled && floatTab != null && uiState.destination == DrawerDestination.BROWSER) {
@@ -636,6 +588,7 @@ fun MainBrowserScreen(
                             recentHistory = recentHistory,
                             closedTabs = closedTabs,
                             faviconsByHost = uiState.faviconsByHost,
+                            protectedTabIds = viewModel.protectedTabIds(uiState),
                             onNavigate = { viewModel.loadUrlInTab(floatTab.id, it) }
                         )
                     }
@@ -746,6 +699,7 @@ private fun TabSurfaceContent(
     recentHistory: List<HistoryEntity>,
     closedTabs: List<ClosedTabEntity>,
     faviconsByHost: Map<String, android.graphics.Bitmap>,
+    protectedTabIds: Set<String> = emptySet(),
     onNavigate: (String) -> Unit
 ) {
     if (tab.isHome) {
@@ -771,6 +725,7 @@ private fun TabSurfaceContent(
             preferences = prefs,
             engineController = viewModel.engineController,
             buildConfig = { viewModel.buildEngineConfig(it, prefs) },
+            protectedTabIds = protectedTabIds,
             onRetry = { viewModel.reload(tab.id) },
             onGoHome = { viewModel.loadUrlInTab(tab.id, "omni://home") }
         )

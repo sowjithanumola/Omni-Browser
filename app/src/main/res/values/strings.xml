@@ -11,7 +11,6 @@
     <string name="action_split_screen">Split screen</string>
     <string name="action_floating_window">Floating window</string>
     <string name="action_pip">Picture in picture</string>
-    <string name="action_ai_assistant">AI assistant</string>
     <string name="action_sidebar">Toggle tab sidebar</string>
     <string name="action_search_tabs">Search tabs</string>
     <string name="action_close_tab">Close tab</string>
@@ -23,6 +22,4 @@
     <string name="engine_notice">Powered by Android System WebView (Chromium)</string>
     <string name="private_session_badge">Private session: history is not saved</string>
     <string name="error_no_url">Enter a valid URL or search query.</string>
-    <string name="ai_panel_title">Assistant</string>
-    <string name="ai_panel_subtitle">Optional Gemini via Firebase AI Logic</string>
 </resources>

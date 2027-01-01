@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Environment
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
+import androidx.core.content.FileProvider
+import java.io.File
 import java.util.Locale
 
 data class DownloadSnapshot(
@@ -36,6 +38,12 @@ object DownloadHelper {
         }
     }
 
+    fun isHttpOrHttpsUrl(url: String?): Boolean {
+        val trimmed = url?.trim().orEmpty()
+        return trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+    }
+
     fun isPotentiallyRiskyFile(fileName: String): Boolean {
         val lower = fileName.lowercase(Locale.ROOT)
         return listOf(".apk", ".dex", ".sh", ".bat", ".exe", ".msi").any { lower.endsWith(it) }
@@ -48,8 +56,9 @@ object DownloadHelper {
         mimeType: String,
         userAgent: String? = null
     ): Long {
+        require(isHttpOrHttpsUrl(url)) { "Only HTTP and HTTPS downloads are supported." }
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val request = DownloadManager.Request(Uri.parse(url)).apply {
+        val request = DownloadManager.Request(Uri.parse(url.trim())).apply {
             setTitle(fileName)
             setDescription("Downloading via OmniBrowser")
             setMimeType(mimeType)
@@ -66,38 +75,51 @@ object DownloadHelper {
 
     fun queryStatus(context: Context, downloadManagerId: Long): DownloadSnapshot? {
         if (downloadManagerId <= 0L) return null
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val query = DownloadManager.Query().setFilterById(downloadManagerId)
-        dm.query(query)?.use { cursor ->
-            if (!cursor.moveToFirst()) return null
-            val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-            val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-            val uri = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
-            val status = when (statusCode) {
-                DownloadManager.STATUS_PENDING -> DownloadStatus.QUEUED
-                DownloadManager.STATUS_RUNNING -> DownloadStatus.RUNNING
-                DownloadManager.STATUS_PAUSED -> DownloadStatus.PAUSED
-                DownloadManager.STATUS_SUCCESSFUL -> DownloadStatus.COMPLETED
-                DownloadManager.STATUS_FAILED -> DownloadStatus.FAILED
-                else -> DownloadStatus.QUEUED
+        return try {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val query = DownloadManager.Query().setFilterById(downloadManagerId)
+            dm.query(query)?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val statusCode = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                val uri = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+                val status = when (statusCode) {
+                    DownloadManager.STATUS_PENDING -> DownloadStatus.QUEUED
+                    DownloadManager.STATUS_RUNNING -> DownloadStatus.RUNNING
+                    DownloadManager.STATUS_PAUSED -> DownloadStatus.PAUSED
+                    DownloadManager.STATUS_SUCCESSFUL -> DownloadStatus.COMPLETED
+                    DownloadManager.STATUS_FAILED -> DownloadStatus.FAILED
+                    else -> DownloadStatus.QUEUED
+                }
+                DownloadSnapshot(status, downloaded, total, uri)
             }
-            return DownloadSnapshot(status, downloaded, total, uri)
+        } catch (_: Exception) {
+            null
         }
-        return null
     }
 
     fun cancelDownload(context: Context, downloadManagerId: Long) {
         if (downloadManagerId <= 0L) return
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        dm.remove(downloadManagerId)
+        try {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            dm.remove(downloadManagerId)
+        } catch (_: Exception) {
+            // Download entry may already have been removed by the system.
+        }
     }
 
     fun openDownloadedFile(context: Context, localUri: String, mimeType: String): Boolean {
         return try {
-            val uri = Uri.parse(localUri)
+            val parsed = Uri.parse(localUri)
+            val contentUri = if (parsed.scheme.equals("file", ignoreCase = true) && !parsed.path.isNullOrBlank()) {
+                val file = File(parsed.path!!)
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            } else {
+                parsed
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mimeType.ifBlank { "*/*" })
+                setDataAndType(contentUri, mimeType.ifBlank { "*/*" })
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -111,9 +133,9 @@ object DownloadHelper {
     fun fileCategoryLabel(mimeType: String, fileName: String): String {
         val lower = fileName.lowercase(Locale.ROOT)
         return when {
-            mimeType.startsWith("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") -> "Image"
-            mimeType.startsWith("video/") || lower.endsWith(".mp4") -> "Video"
-            mimeType.startsWith("audio/") || lower.endsWith(".mp3") -> "Audio"
+            mimeType.startsWith("image/") || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") -> "Image"
+            mimeType.startsWith("video/") || lower.endsWith(".mp4") || lower.endsWith(".webm") -> "Video"
+            mimeType.startsWith("audio/") || lower.endsWith(".mp3") || lower.endsWith(".wav") -> "Audio"
             mimeType == "application/pdf" || lower.endsWith(".pdf") -> "PDF"
             lower.endsWith(".zip") || lower.endsWith(".tar") || lower.endsWith(".gz") -> "Archive"
             lower.endsWith(".apk") -> "APK"

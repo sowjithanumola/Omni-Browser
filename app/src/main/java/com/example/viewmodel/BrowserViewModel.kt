@@ -6,8 +6,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.ai.AiAssistantRepository
-import com.example.ai.AiResponseState
 import com.example.data.AppThemeMode
 import com.example.data.BookmarkEntity
 import com.example.data.BrowserMode
@@ -19,7 +17,6 @@ import com.example.data.DownloadHelper
 import com.example.data.DownloadStatus
 import com.example.data.HistoryEntity
 import com.example.data.PreferencesRepository
-import com.example.data.ResearchNoteEntity
 import com.example.data.SavedCredentialEntity
 import com.example.data.SearchEngine
 import com.example.data.SecureCredentialStore
@@ -28,7 +25,6 @@ import com.example.engine.TabEngineConfig
 import com.example.engine.WebViewCallbacks
 import com.example.engine.WebViewEngineController
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,8 +38,7 @@ import kotlinx.coroutines.launch
 class BrowserViewModel(
     application: Application,
     private val repository: BrowserRepository,
-    private val prefsRepository: PreferencesRepository,
-    private val aiRepository: AiAssistantRepository
+    private val prefsRepository: PreferencesRepository
 ) : AndroidViewModel(application) {
 
     val preferences: StateFlow<BrowserPreferences> = prefsRepository.preferences.stateIn(
@@ -94,12 +89,6 @@ class BrowserViewModel(
         initialValue = emptyList()
     )
 
-    val researchNotes: StateFlow<List<ResearchNoteEntity>> = repository.researchNotes.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
-
     private val initialTab = TabItem(
         url = "omni://home",
         title = "New tab",
@@ -118,11 +107,6 @@ class BrowserViewModel(
         )
     )
     val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
-
-    private val _aiState = MutableStateFlow<AiResponseState>(AiResponseState.Idle)
-    val aiState: StateFlow<AiResponseState> = _aiState.asStateFlow()
-
-    private var aiJob: Job? = null
 
     val engineController: WebViewEngineController = WebViewEngineController(
         context = application.applicationContext,
@@ -167,7 +151,7 @@ class BrowserViewModel(
                 _uiState.update { state ->
                     state.copy(
                         faviconsByTab = state.faviconsByTab + (tabId to icon),
-                        faviconsByHost = if (host.isNotBlank() && host != "Start Page") {
+                        faviconsByHost = if (host.isNotBlank() && host != "New tab") {
                             state.faviconsByHost + (host to icon)
                         } else {
                             state.faviconsByHost
@@ -182,6 +166,10 @@ class BrowserViewModel(
                 updateTab(tabId) { it.copy(blockedTrackers = it.blockedTrackers + 1) }
             },
             onDownloadRequested = { _, url, userAgent, contentDisposition, mimeType, contentLength ->
+                if (!DownloadHelper.isHttpOrHttpsUrl(url)) {
+                    showStatus("Unsupported download link format.")
+                    return@WebViewCallbacks
+                }
                 val inferredMime = DownloadHelper.inferMimeType(url, mimeType)
                 val fileName = DownloadHelper.inferFileName(url, contentDisposition, inferredMime)
                 val risky = DownloadHelper.isPotentiallyRiskyFile(fileName)
@@ -280,18 +268,19 @@ class BrowserViewModel(
         }
     }
 
-    private fun syncSuspendedTabs() {
-        val state = _uiState.value
-        val activeIds = buildSet {
-            add(state.activeTabId)
-            if (state.splitState.enabled) {
-                if (state.splitState.primaryTabId.isNotBlank()) add(state.splitState.primaryTabId)
-                if (state.splitState.secondaryTabId.isNotBlank()) add(state.splitState.secondaryTabId)
-            }
-            if (state.floatingState.enabled && state.floatingState.tabId.isNotBlank()) {
-                add(state.floatingState.tabId)
-            }
+    fun protectedTabIds(state: BrowserUiState = _uiState.value): Set<String> = buildSet {
+        add(state.activeTabId)
+        if (state.splitState.enabled) {
+            if (state.splitState.primaryTabId.isNotBlank()) add(state.splitState.primaryTabId)
+            if (state.splitState.secondaryTabId.isNotBlank()) add(state.splitState.secondaryTabId)
         }
+        if (state.floatingState.enabled && state.floatingState.tabId.isNotBlank()) {
+            add(state.floatingState.tabId)
+        }
+    }
+
+    private fun syncSuspendedTabs() {
+        val activeIds = protectedTabIds()
         engineController.suspendInactiveTabs(activeIds)
         _uiState.update { current ->
             current.copy(
@@ -370,10 +359,6 @@ class BrowserViewModel(
         }
     }
 
-    fun toggleAiPanel() {
-        _uiState.update { it.copy(aiPanelVisible = !it.aiPanelVisible) }
-    }
-
     fun toggleFindInPage() {
         _uiState.update {
             val next = !it.findInPageVisible
@@ -424,7 +409,7 @@ class BrowserViewModel(
         val tab = TabItem(
             url = normalizedUrl,
             title = if (normalizedUrl == "omni://home") {
-                if (isPrivate) "Private Start Page" else "Start Page"
+                if (isPrivate) "InPrivate tab" else "New tab"
             } else {
                 WebViewEngineController.extractDisplayHost(normalizedUrl)
             },
@@ -502,12 +487,17 @@ class BrowserViewModel(
                 repository.recordClosedTab(target.title, target.url, target.modeId)
             }
         }
+        val staleSsl = state.sslPrompt?.takeIf { it.tabId == tabId }
+        val stalePerm = state.permissionPrompt?.takeIf { it.tabId == tabId }
+        staleSsl?.onCancel?.invoke()
+        stalePerm?.onDeny?.invoke()
+
         engineController.destroyTab(tabId, clearPrivateState = target.isPrivate)
         val remaining = state.tabs.filterNot { it.id == tabId }
         if (remaining.isEmpty()) {
             val replacement = TabItem(
                 url = "omni://home",
-                title = "Start Page",
+                title = if (preferences.value.activeMode.defaultPrivate) "InPrivate tab" else "New tab",
                 modeId = preferences.value.activeMode.id,
                 isPrivate = preferences.value.activeMode.defaultPrivate
             )
@@ -516,7 +506,11 @@ class BrowserViewModel(
                     tabs = listOf(replacement),
                     activeTabId = replacement.id,
                     splitState = SplitWorkspaceState(primaryTabId = replacement.id),
-                    floatingState = FloatingWindowState()
+                    floatingState = FloatingWindowState(),
+                    faviconsByTab = emptyMap(),
+                    tabPreviews = emptyMap(),
+                    sslPrompt = if (staleSsl != null) null else it.sslPrompt,
+                    permissionPrompt = if (stalePerm != null) null else it.permissionPrompt
                 )
             }
         } else {
@@ -535,7 +529,11 @@ class BrowserViewModel(
                         secondaryTabId = nextSecondary,
                         activePanel = if (!splitStillOn) PanelSlot.PRIMARY else it.splitState.activePanel
                     ),
-                    floatingState = if (floatStillOn) it.floatingState else FloatingWindowState()
+                    floatingState = if (floatStillOn) it.floatingState else FloatingWindowState(),
+                    faviconsByTab = it.faviconsByTab - tabId,
+                    tabPreviews = it.tabPreviews - tabId,
+                    sslPrompt = if (staleSsl != null) null else it.sslPrompt,
+                    permissionPrompt = if (stalePerm != null) null else it.permissionPrompt
                 )
             }
         }
@@ -607,13 +605,23 @@ class BrowserViewModel(
     fun loadUrlInTab(tabId: String, rawInput: String) {
         val normalized = WebViewEngineController.normalizeInputToUrl(rawInput, preferences.value.searchEngine)
         if (normalized == "omni://home") {
+            engineController.stopLoading(tabId)
             updateTab(tabId) {
-                it.copy(url = "omni://home", title = if (it.isPrivate) "Private Start Page" else "Start Page", isLoading = false, loadError = null)
+                it.copy(
+                    url = "omni://home",
+                    title = if (it.isPrivate) "InPrivate tab" else "New tab",
+                    isLoading = false,
+                    progress = 0,
+                    canGoBack = false,
+                    canGoForward = false,
+                    loadError = null
+                )
             }
+            _uiState.update { it.copy(tabPreviews = it.tabPreviews - tabId) }
             return
         }
-        val finalUrl = if (preferences.value.httpsOnlyEnabled && normalized.startsWith("http://", ignoreCase = true)) {
-            "https://" + normalized.removePrefix("http://")
+        val finalUrl = if (preferences.value.httpsOnlyEnabled) {
+            WebViewEngineController.upgradeHttpToHttps(normalized)
         } else {
             normalized
         }
@@ -643,7 +651,7 @@ class BrowserViewModel(
             val secondaryId = other?.id ?: run {
                 val created = TabItem(
                     url = "omni://home",
-                    title = "Split Start Page",
+                    title = if (preferences.value.activeMode.defaultPrivate) "InPrivate tab" else "New tab",
                     modeId = preferences.value.activeMode.id,
                     isPrivate = preferences.value.activeMode.defaultPrivate
                 )
@@ -667,14 +675,25 @@ class BrowserViewModel(
 
     fun openTabInSplit(tabId: String) {
         val state = _uiState.value
-        val primaryId = if (state.activeTabId == tabId) {
-            state.tabs.firstOrNull { it.id != tabId }?.id ?: tabId
+        val existingOther = if (state.activeTabId == tabId) {
+            state.tabs.firstOrNull { it.id != tabId }
         } else {
-            state.activeTabId
+            state.tabs.firstOrNull { it.id == state.activeTabId } ?: state.tabs.firstOrNull { it.id != tabId }
+        }
+        val primaryId = existingOther?.id ?: run {
+            val created = TabItem(
+                url = "omni://home",
+                title = if (preferences.value.activeMode.defaultPrivate) "InPrivate tab" else "New tab",
+                modeId = preferences.value.activeMode.id,
+                isPrivate = preferences.value.activeMode.defaultPrivate
+            )
+            _uiState.update { it.copy(tabs = it.tabs + created) }
+            created.id
         }
         _uiState.update {
             it.copy(
                 destination = DrawerDestination.BROWSER,
+                activeTabId = tabId,
                 splitState = it.splitState.copy(
                     enabled = true,
                     primaryTabId = primaryId,
@@ -713,11 +732,15 @@ class BrowserViewModel(
     }
 
     fun swapSplitPanels() {
-        _uiState.update {
-            it.copy(
-                splitState = it.splitState.copy(
-                    primaryTabId = it.splitState.secondaryTabId,
-                    secondaryTabId = it.splitState.primaryTabId
+        _uiState.update { state ->
+            val newPrimary = state.splitState.secondaryTabId
+            val newSecondary = state.splitState.primaryTabId
+            val focusedId = if (state.splitState.activePanel == PanelSlot.SECONDARY) newSecondary else newPrimary
+            state.copy(
+                activeTabId = focusedId.ifBlank { state.activeTabId },
+                splitState = state.splitState.copy(
+                    primaryTabId = newPrimary,
+                    secondaryTabId = newSecondary
                 )
             )
         }
@@ -798,7 +821,7 @@ class BrowserViewModel(
 
     fun startManualDownload(rawUrl: String) {
         val normalized = rawUrl.trim()
-        if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) {
+        if (!DownloadHelper.isHttpOrHttpsUrl(normalized)) {
             showStatus("Enter a valid HTTP or HTTPS download URL.")
             return
         }
@@ -901,14 +924,12 @@ class BrowserViewModel(
         clearCookies: Boolean,
         clearCache: Boolean,
         clearFormData: Boolean,
-        clearClosedTabs: Boolean,
-        clearNotes: Boolean
+        clearClosedTabs: Boolean
     ) {
         engineController.clearAllBrowsingCacheAndCookies(clearCookies, clearCache, clearFormData)
         viewModelScope.launch(Dispatchers.IO) {
             if (clearHistory) repository.clearHistory()
             if (clearClosedTabs) repository.clearClosedTabs()
-            if (clearNotes) repository.clearResearchNotes()
             showStatus("Selected browsing data cleared")
         }
     }
@@ -936,72 +957,6 @@ class BrowserViewModel(
     fun setJavaScriptEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setJavaScriptEnabled(enabled) }
     fun setDesktopUserAgent(enabled: Boolean) = viewModelScope.launch { prefsRepository.setDesktopUserAgent(enabled) }
     fun setMaxActiveWebViews(limit: Int) = viewModelScope.launch { prefsRepository.setMaxActiveWebViews(limit) }
-    fun setAiAssistantEnabled(enabled: Boolean) = viewModelScope.launch {
-        prefsRepository.setAiAssistantEnabled(enabled)
-        if (!enabled) _uiState.update { it.copy(aiPanelVisible = false) }
-    }
-
-    // Optional AI Assistant actions
-    fun runAiTask(
-        taskLabel: String,
-        instruction: String,
-        useSelectionOnly: Boolean = false
-    ) {
-        val tab = _uiState.value.focusedTab
-        if (tab == null || tab.isHome) {
-            launchAiPrompt(taskLabel, instruction)
-            return
-        }
-        engineController.extractPageText(tab.id) { title, url, text, selection ->
-            val contextBlock = if (useSelectionOnly && selection.isNotBlank()) {
-                "Selected text from $title ($url):\n$selection"
-            } else if (text.isNotBlank()) {
-                "Page title: $title\nURL: $url\nPage excerpt:\n$text"
-            } else {
-                "Page title: ${tab.title}\nURL: ${tab.url}\n(No readable page text was extracted.)"
-            }
-            launchAiPrompt(taskLabel, "$instruction\n\n$contextBlock")
-        }
-    }
-
-    fun launchAiPrompt(taskLabel: String, prompt: String) {
-        aiJob?.cancel()
-        aiJob = viewModelScope.launch {
-            aiRepository.streamPrompt(prompt, taskLabel).collect { state ->
-                _aiState.value = state
-            }
-        }
-    }
-
-    fun saveAiResultAsNote(category: String) {
-        val state = _aiState.value
-        val (content, label) = when (state) {
-            is AiResponseState.Success -> state.text to state.taskLabel
-            is AiResponseState.Streaming -> state.text to state.taskLabel
-            else -> return
-        }
-        val tab = _uiState.value.focusedTab
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.saveResearchNote(
-                ResearchNoteEntity(
-                    title = tab?.title?.ifBlank { label } ?: label,
-                    sourceUrl = tab?.url.orEmpty(),
-                    content = content,
-                    category = category
-                )
-            )
-            showStatus("Saved to Research Notes")
-        }
-    }
-
-    fun deleteResearchNote(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) { repository.deleteResearchNote(id) }
-    }
-
-    fun clearAiOutput() {
-        aiJob?.cancel()
-        _aiState.value = AiResponseState.Idle
-    }
 
     override fun onCleared() {
         super.onCleared()
@@ -1012,11 +967,10 @@ class BrowserViewModel(
 class BrowserViewModelFactory(
     private val application: Application,
     private val repository: BrowserRepository,
-    private val prefsRepository: PreferencesRepository,
-    private val aiRepository: AiAssistantRepository
+    private val prefsRepository: PreferencesRepository
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return BrowserViewModel(application, repository, prefsRepository, aiRepository) as T
+        return BrowserViewModel(application, repository, prefsRepository) as T
     }
 }

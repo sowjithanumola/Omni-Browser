@@ -51,7 +51,6 @@ fun SettingsScreen(
     onToggleVerticalTabs: (Boolean) -> Unit,
     onToggleDesktopUa: (Boolean) -> Unit,
     onChangeMaxActiveWebViews: (Int) -> Unit,
-    onToggleAiAssistant: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -160,13 +159,6 @@ fun SettingsScreen(
                                 checked = preferences.desktopUserAgent,
                                 onCheckedChange = onToggleDesktopUa
                             )
-                            HorizontalDivider(thickness = 0.5.dp, color = edge.divider)
-                            SettingSwitchRow(
-                                title = "Show Assistant button in toolbar",
-                                subtitle = "Optional page summary and Q&A sidebar. Core browsing works without it.",
-                                checked = preferences.aiAssistantEnabled,
-                                onCheckedChange = onToggleAiAssistant
-                            )
                         }
                     }
                 }
@@ -178,11 +170,15 @@ fun SettingsScreen(
                     Text("System and performance", style = MaterialTheme.typography.titleMedium, color = edge.textPrimary)
                     Surface(shape = RoundedCornerShape(10.dp), color = edge.toolbar, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Sleeping tabs limit (${preferences.maxActiveWebViews} active)", style = MaterialTheme.typography.titleSmall, color = edge.textPrimary)
+                            var pendingLimit by remember(preferences.maxActiveWebViews) {
+                                mutableStateOf(preferences.maxActiveWebViews.toFloat())
+                            }
+                            Text("Sleeping tabs limit (${pendingLimit.roundToInt()} active)", style = MaterialTheme.typography.titleSmall, color = edge.textPrimary)
                             Text("Inactive tabs beyond this count are paused to conserve tablet memory.", style = MaterialTheme.typography.bodySmall, color = edge.textSecondary)
                             Slider(
-                                value = preferences.maxActiveWebViews.toFloat(),
-                                onValueChange = { onChangeMaxActiveWebViews(it.roundToInt()) },
+                                value = pendingLimit,
+                                onValueChange = { pendingLimit = it },
+                                onValueChangeFinished = { onChangeMaxActiveWebViews(pendingLimit.roundToInt()) },
                                 valueRange = 2f..10f,
                                 steps = 7
                             )
@@ -240,8 +236,8 @@ fun SettingsScreen(
             title = { Text("Privacy Policy") },
             text = {
                 Text(
-                    "OmniBrowser stores favorites, browsing history, quick links, closed tabs, notes, and encrypted passwords locally on your device. " +
-                        "InPrivate tabs do not save browsing history. When you invoke the optional AI assistant, your prompt or page excerpt is sent through Firebase AI Logic."
+                    "OmniBrowser stores favorites, browsing history, quick links, closed tabs, and encrypted passwords locally on your device. " +
+                        "InPrivate tabs do not save browsing history."
                 )
             },
             confirmButton = { Button(onClick = { showPrivacyPolicy = false }, shape = RoundedCornerShape(8.dp)) { Text("Close") } }

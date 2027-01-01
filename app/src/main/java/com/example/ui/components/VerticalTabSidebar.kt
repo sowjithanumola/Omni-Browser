@@ -198,6 +198,7 @@ fun VerticalTabSidebar(
                         )
                     }
                     items(pinnedTabs, key = { "pin_${it.id}" }) { tab ->
+                        val sectionIdx = pinnedTabs.indexOfFirst { it.id == tab.id }
                         VerticalTabRow(
                             tab = tab,
                             isActive = tab.id == activeTabId,
@@ -205,6 +206,7 @@ fun VerticalTabSidebar(
                             tabGroups = tabGroups,
                             isDragging = draggedTabId == tab.id,
                             dragOffsetY = if (draggedTabId == tab.id) dragAccumulatedY else 0f,
+                            dragEnabled = searchQuery.isBlank(),
                             onSelect = { onSelectTab(tab.id) },
                             onClose = { onCloseTab(tab.id) },
                             onPin = { onPinTab(tab.id) },
@@ -214,12 +216,15 @@ fun VerticalTabSidebar(
                             onDragStart = { draggedTabId = tab.id; dragAccumulatedY = 0f },
                             onDragDelta = { delta ->
                                 dragAccumulatedY += delta
-                                val idx = tabs.indexOfFirst { it.id == tab.id }
-                                if (dragAccumulatedY > 56f && idx in 0 until tabs.lastIndex) {
-                                    onMoveTab(idx, idx + 1)
+                                if (dragAccumulatedY > 56f && sectionIdx in 0 until pinnedTabs.lastIndex) {
+                                    val from = tabs.indexOfFirst { it.id == tab.id }
+                                    val to = tabs.indexOfFirst { it.id == pinnedTabs[sectionIdx + 1].id }
+                                    if (from >= 0 && to >= 0) onMoveTab(from, to)
                                     dragAccumulatedY = 0f
-                                } else if (dragAccumulatedY < -56f && idx > 0) {
-                                    onMoveTab(idx, idx - 1)
+                                } else if (dragAccumulatedY < -56f && sectionIdx > 0) {
+                                    val from = tabs.indexOfFirst { it.id == tab.id }
+                                    val to = tabs.indexOfFirst { it.id == pinnedTabs[sectionIdx - 1].id }
+                                    if (from >= 0 && to >= 0) onMoveTab(from, to)
                                     dragAccumulatedY = 0f
                                 }
                             },
@@ -264,6 +269,7 @@ fun VerticalTabSidebar(
                         }
                         if (!group.isCollapsed) {
                             items(groupTabs, key = { "g_${group.id}_${it.id}" }) { tab ->
+                                val sectionIdx = groupTabs.indexOfFirst { it.id == tab.id }
                                 VerticalTabRow(
                                     tab = tab,
                                     isActive = tab.id == activeTabId,
@@ -271,6 +277,7 @@ fun VerticalTabSidebar(
                                     tabGroups = tabGroups,
                                     isDragging = draggedTabId == tab.id,
                                     dragOffsetY = if (draggedTabId == tab.id) dragAccumulatedY else 0f,
+                                    dragEnabled = searchQuery.isBlank(),
                                     onSelect = { onSelectTab(tab.id) },
                                     onClose = { onCloseTab(tab.id) },
                                     onPin = { onPinTab(tab.id) },
@@ -280,12 +287,15 @@ fun VerticalTabSidebar(
                                     onDragStart = { draggedTabId = tab.id; dragAccumulatedY = 0f },
                                     onDragDelta = { delta ->
                                         dragAccumulatedY += delta
-                                        val idx = tabs.indexOfFirst { it.id == tab.id }
-                                        if (dragAccumulatedY > 56f && idx in 0 until tabs.lastIndex) {
-                                            onMoveTab(idx, idx + 1)
+                                        if (dragAccumulatedY > 56f && sectionIdx in 0 until groupTabs.lastIndex) {
+                                            val from = tabs.indexOfFirst { it.id == tab.id }
+                                            val to = tabs.indexOfFirst { it.id == groupTabs[sectionIdx + 1].id }
+                                            if (from >= 0 && to >= 0) onMoveTab(from, to)
                                             dragAccumulatedY = 0f
-                                        } else if (dragAccumulatedY < -56f && idx > 0) {
-                                            onMoveTab(idx, idx - 1)
+                                        } else if (dragAccumulatedY < -56f && sectionIdx > 0) {
+                                            val from = tabs.indexOfFirst { it.id == tab.id }
+                                            val to = tabs.indexOfFirst { it.id == groupTabs[sectionIdx - 1].id }
+                                            if (from >= 0 && to >= 0) onMoveTab(from, to)
                                             dragAccumulatedY = 0f
                                         }
                                     },
@@ -298,6 +308,7 @@ fun VerticalTabSidebar(
 
                 val ungrouped = unpinnedTabs.filter { tab -> tab.groupId == null || tabGroups.none { it.id == tab.groupId } }
                 items(ungrouped, key = { "t_${it.id}" }) { tab ->
+                    val sectionIdx = ungrouped.indexOfFirst { it.id == tab.id }
                     VerticalTabRow(
                         tab = tab,
                         isActive = tab.id == activeTabId,
@@ -305,6 +316,7 @@ fun VerticalTabSidebar(
                         tabGroups = tabGroups,
                         isDragging = draggedTabId == tab.id,
                         dragOffsetY = if (draggedTabId == tab.id) dragAccumulatedY else 0f,
+                        dragEnabled = searchQuery.isBlank(),
                         onSelect = { onSelectTab(tab.id) },
                         onClose = { onCloseTab(tab.id) },
                         onPin = { onPinTab(tab.id) },
@@ -314,12 +326,15 @@ fun VerticalTabSidebar(
                         onDragStart = { draggedTabId = tab.id; dragAccumulatedY = 0f },
                         onDragDelta = { delta ->
                             dragAccumulatedY += delta
-                            val idx = tabs.indexOfFirst { it.id == tab.id }
-                            if (dragAccumulatedY > 56f && idx in 0 until tabs.lastIndex) {
-                                onMoveTab(idx, idx + 1)
+                            if (dragAccumulatedY > 56f && sectionIdx in 0 until ungrouped.lastIndex) {
+                                val from = tabs.indexOfFirst { it.id == tab.id }
+                                val to = tabs.indexOfFirst { it.id == ungrouped[sectionIdx + 1].id }
+                                if (from >= 0 && to >= 0) onMoveTab(from, to)
                                 dragAccumulatedY = 0f
-                            } else if (dragAccumulatedY < -56f && idx > 0) {
-                                onMoveTab(idx, idx - 1)
+                            } else if (dragAccumulatedY < -56f && sectionIdx > 0) {
+                                val from = tabs.indexOfFirst { it.id == tab.id }
+                                val to = tabs.indexOfFirst { it.id == ungrouped[sectionIdx - 1].id }
+                                if (from >= 0 && to >= 0) onMoveTab(from, to)
                                 dragAccumulatedY = 0f
                             }
                         },
@@ -424,6 +439,7 @@ private fun VerticalTabRow(
     tabGroups: List<TabGroup>,
     isDragging: Boolean,
     dragOffsetY: Float,
+    dragEnabled: Boolean,
     onSelect: () -> Unit,
     onClose: () -> Unit,
     onPin: () -> Unit,
@@ -442,17 +458,23 @@ private fun VerticalTabRow(
             .fillMaxWidth()
             .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer { translationY = dragOffsetY }
-            .pointerInput(tab.id) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { onDragStart() },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        onDragDelta(amount.y)
-                    },
-                    onDragEnd = { onDragEnd() },
-                    onDragCancel = { onDragEnd() }
-                )
-            }
+            .then(
+                if (dragEnabled) {
+                    Modifier.pointerInput(tab.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                onDragDelta(amount.y)
+                            },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onSelect),
         color = when {

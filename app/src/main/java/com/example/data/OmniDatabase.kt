@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -12,10 +14,9 @@ import androidx.room.RoomDatabase
         ShortcutEntity::class,
         DownloadEntity::class,
         ClosedTabEntity::class,
-        SavedCredentialEntity::class,
-        ResearchNoteEntity::class
+        SavedCredentialEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class OmniDatabase : RoomDatabase() {
@@ -25,11 +26,16 @@ abstract class OmniDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
     abstract fun closedTabDao(): ClosedTabDao
     abstract fun credentialDao(): CredentialDao
-    abstract fun researchNoteDao(): ResearchNoteDao
 
     companion object {
         @Volatile
         private var INSTANCE: OmniDatabase? = null
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `research_notes`")
+            }
+        }
 
         fun getInstance(context: Context): OmniDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -37,7 +43,10 @@ abstract class OmniDatabase : RoomDatabase() {
                     context.applicationContext,
                     OmniDatabase::class.java,
                     "omnibrowser.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

@@ -54,4 +54,38 @@ class OmniBrowserLogicTest {
         assertTrue(BrowserEngineRegistry.activeEngine.isAvailable)
         assertEquals("Android System WebView", BrowserEngineRegistry.activeEngine.displayName)
     }
+
+    @Test
+    fun upgradeHttpToHttps_handlesMixedCaseAndPreservesHttps() {
+        assertEquals("https://example.org/path", WebViewEngineController.upgradeHttpToHttps("HTTP://example.org/path"))
+        assertEquals("https://example.org/a", WebViewEngineController.upgradeHttpToHttps("http://example.org/a"))
+        assertEquals("https://example.org/b", WebViewEngineController.upgradeHttpToHttps("https://example.org/b"))
+        assertEquals("omni://home", WebViewEngineController.upgradeHttpToHttps("omni://home"))
+    }
+
+    @Test
+    fun isHttpOrHttpsUrl_trimsAndValidatesScheme() {
+        assertTrue(DownloadHelper.isHttpOrHttpsUrl("https://example.com/file.pdf"))
+        assertTrue(DownloadHelper.isHttpOrHttpsUrl("  HTTP://EXAMPLE.COM/archive.zip  "))
+        assertFalse(DownloadHelper.isHttpOrHttpsUrl("data:text/html,<script>alert(1)</script>"))
+        assertFalse(DownloadHelper.isHttpOrHttpsUrl("file:///etc/passwd"))
+        assertFalse(DownloadHelper.isHttpOrHttpsUrl("javascript:void(0)"))
+        assertFalse(DownloadHelper.isHttpOrHttpsUrl("   "))
+    }
+
+    @Test
+    fun extractDisplayHost_handlesHomeAndStandardUrls() {
+        assertEquals("New tab", WebViewEngineController.extractDisplayHost("omni://home"))
+        assertEquals("New tab", WebViewEngineController.extractDisplayHost(""))
+        assertEquals("example.org", WebViewEngineController.extractDisplayHost("https://www.example.org/page"))
+        assertEquals("sub.domain.org", WebViewEngineController.extractDisplayHost("http://sub.domain.org:8080/x"))
+    }
+
+    @Test
+    fun fileCategoryLabel_supportsCommonMediaFormats() {
+        assertEquals("Image", DownloadHelper.fileCategoryLabel("application/octet-stream", "photo.jpeg"))
+        assertEquals("Image", DownloadHelper.fileCategoryLabel("application/octet-stream", "banner.WEBP"))
+        assertEquals("Video", DownloadHelper.fileCategoryLabel("application/octet-stream", "clip.webm"))
+        assertEquals("Audio", DownloadHelper.fileCategoryLabel("application/octet-stream", "track.wav"))
+    }
 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +58,7 @@ fun PrivacySecurityScreen(
     onToggleBlockThirdPartyCookies: (Boolean) -> Unit,
     onToggleHttpsOnly: (Boolean) -> Unit,
     onToggleJavaScript: (Boolean) -> Unit,
-    onClearBrowsingData: (Boolean, Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onClearBrowsingData: (Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSaveCredential: (String, String, String) -> Unit,
     onDecryptPassword: (SavedCredentialEntity) -> String?,
     onDeleteCredential: (Long) -> Unit,
@@ -68,6 +69,10 @@ fun PrivacySecurityScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var showAddCredDialog by remember { mutableStateOf(false) }
     val revealedPasswords = remember { mutableStateMapOf<Long, String>() }
+
+    DisposableEffect(Unit) {
+        onDispose { revealedPasswords.clear() }
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(edge.pageCanvas)) {
         ScreenHeaderBar(title = "Privacy & passwords", onBack = onBack)
@@ -132,7 +137,7 @@ fun PrivacySecurityScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Choose what to clear", style = MaterialTheme.typography.titleSmall, color = edge.textPrimary)
-                                Text("History, cookies, cached files, form data, or notes.", style = MaterialTheme.typography.bodySmall, color = edge.textSecondary)
+                                Text("History, cookies, cached files, form data, or closed tabs.", style = MaterialTheme.typography.bodySmall, color = edge.textSecondary)
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             OutlinedButton(
@@ -226,7 +231,6 @@ fun PrivacySecurityScreen(
         var cCache by remember { mutableStateOf(true) }
         var cForm by remember { mutableStateOf(true) }
         var cClosed by remember { mutableStateOf(true) }
-        var cNotes by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
@@ -239,13 +243,12 @@ fun PrivacySecurityScreen(
                     CheckRow("Cached files", cCache) { cCache = it }
                     CheckRow("Autofill form data", cForm) { cForm = it }
                     CheckRow("Recently closed tabs", cClosed) { cClosed = it }
-                    CheckRow("Saved assistant notes", cNotes) { cNotes = it }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onClearBrowsingData(cHist, cCookies, cCache, cForm, cClosed, cNotes)
+                        onClearBrowsingData(cHist, cCookies, cCache, cForm, cClosed)
                         showClearDialog = false
                     },
                     shape = RoundedCornerShape(8.dp)

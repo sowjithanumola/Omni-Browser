@@ -96,7 +96,6 @@ data class BrowserUiState(
     val tabOverviewVisible: Boolean = false,
     val bookmarksFlyoutVisible: Boolean = false,
     val downloadsFlyoutVisible: Boolean = false,
-    val aiPanelVisible: Boolean = false,
     val findInPageVisible: Boolean = false,
     val findInPageQuery: String = "",
     val splitState: SplitWorkspaceState = SplitWorkspaceState(),

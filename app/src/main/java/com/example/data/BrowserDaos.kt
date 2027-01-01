@@ -121,18 +121,3 @@ interface CredentialDao {
     @Query("DELETE FROM saved_credentials")
     suspend fun clearAll()
 }
-
-@Dao
-interface ResearchNoteDao {
-    @Query("SELECT * FROM research_notes ORDER BY createdAt DESC")
-    fun observeAll(): Flow<List<ResearchNoteEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(note: ResearchNoteEntity): Long
-
-    @Query("DELETE FROM research_notes WHERE id = :id")
-    suspend fun deleteById(id: Long)
-
-    @Query("DELETE FROM research_notes")
-    suspend fun clearAll()
-}

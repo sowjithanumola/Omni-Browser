@@ -10,7 +10,6 @@ enum class EngineCapability {
     TRACKING_FILTER_INTERCEPT,
     COOKIE_CONTROLS,
     HTTPS_ENFORCEMENT,
-    JS_TEXT_EXTRACTION,
     FIND_IN_PAGE,
     DOWNLOAD_LISTENER,
     DESKTOP_USER_AGENT
@@ -63,5 +62,4 @@ interface BrowserEngineActions {
     fun findInPage(tabId: String, query: String)
     fun clearFind(tabId: String)
     fun findNext(tabId: String, forward: Boolean)
-    fun extractPageText(tabId: String, onResult: (title: String, url: String, text: String, selection: String) -> Unit)
 }

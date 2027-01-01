@@ -10,7 +10,6 @@ class BrowserRepository(private val db: OmniDatabase) {
     val downloads: Flow<List<DownloadEntity>> = db.downloadDao().observeAll()
     val closedTabs: Flow<List<ClosedTabEntity>> = db.closedTabDao().observeRecent()
     val credentials: Flow<List<SavedCredentialEntity>> = db.credentialDao().observeAll()
-    val researchNotes: Flow<List<ResearchNoteEntity>> = db.researchNoteDao().observeAll()
 
     suspend fun ensureDefaultShortcuts() {
         if (db.shortcutDao().count() == 0) {
@@ -161,10 +160,4 @@ class BrowserRepository(private val db: OmniDatabase) {
     suspend fun deleteCredential(id: Long) = db.credentialDao().deleteById(id)
 
     suspend fun clearCredentials() = db.credentialDao().clearAll()
-
-    suspend fun saveResearchNote(note: ResearchNoteEntity) = db.researchNoteDao().insert(note)
-
-    suspend fun deleteResearchNote(id: Long) = db.researchNoteDao().deleteById(id)
-
-    suspend fun clearResearchNotes() = db.researchNoteDao().clearAll()
 }
